@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Zap, Sparkles, Sliders, AlertTriangle } from 'lucide-react';
+import { Zap, Sparkles, Sliders, AlertTriangle, Gauge } from 'lucide-react';
 import HeroArt from '../components/HeroArt';
 import UploadBox from '../components/UploadBox';
 import FilePreview from '../components/FilePreview';
 import PlatformSelector from '../components/PlatformSelector';
+import AIStatus from '../components/AIStatus';
+import { SPEED_PRESETS } from '../components/SpeedControl';
 import { api } from '../services/api';
 
 const DEFAULT_PLATFORMS = [
@@ -23,7 +25,6 @@ export default function Home() {
   const [platformsList, setPlatformsList] = useState(DEFAULT_PLATFORMS);
   const [selectedPlatforms, setSelectedPlatforms] = useState(['instagram', 'youtube', 'x', 'linkedin']);
   const [aiEnabled, setAiEnabled] = useState(false);
-  const [aiProvider, setAiProvider] = useState('mock');
 
   // Upload state
   const [isUploading, setIsUploading] = useState(false);
@@ -32,13 +33,16 @@ export default function Home() {
   const [uploadedRawFile, setUploadedRawFile] = useState(null);
 
   // Configuration Options
-  const [purpose, setPurpose] = useState('general'); // 'general' | 'educational'
+  const [purpose, setPurpose] = useState('general');
   const [tone, setTone] = useState('educational');
   const [language, setLanguage] = useState('english');
   const [maxClips, setMaxClips] = useState(5);
   const [minClipSeconds, setMinClipSeconds] = useState(15);
   const [maxClipSeconds, setMaxClipSeconds] = useState(60);
   const [reframeMode, setReframeMode] = useState('blur');
+  const [defaultSpeed, setDefaultSpeed] = useState(1.0);
+  const [platformSpeeds, setPlatformSpeeds] = useState({});
+  const [preservePitch, setPreservePitch] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -49,7 +53,6 @@ export default function Home() {
           setPlatformsList(data.platforms);
         }
         setAiEnabled(data.ai_enabled);
-        setAiProvider(data.provider);
       } catch (err) {
         console.warn("Could not load platforms from backend, using defaults:", err);
       }
@@ -76,7 +79,10 @@ export default function Home() {
         max_clips: Number(maxClips),
         min_clip_seconds: Number(minClipSeconds),
         max_clip_seconds: Number(maxClipSeconds),
-        reframe: reframeMode
+        reframe: reframeMode,
+        default_speed: Number(defaultSpeed),
+        platform_speeds: platformSpeeds,
+        preserve_pitch: preservePitch,
       });
       navigate(`/results/${uploadedJob.job_id}`);
     } catch (err) {
@@ -115,7 +121,7 @@ export default function Home() {
           </h1>
 
           <p style={{ fontSize: '1.15rem', color: 'var(--text-muted)', marginBottom: '1.5rem', maxWidth: '520px' }}>
-            Upload a lecture, podcast, or document. Our AI finds the most valuable concepts, snaps to exact sentence boundaries, and reframes viral clips for Instagram, YouTube, X, and LinkedIn.
+            Upload a lecture, podcast, or document. Our AI understands topic context, cuts cleanly at sentence boundaries, adjusts speed from 0.25x to 4x with pitch preservation, and formats clips for every platform.
           </p>
 
           <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
@@ -138,13 +144,16 @@ export default function Home() {
         </div>
       </section>
 
+      {/* AI Provider Status Banner */}
+      <AIStatus compact />
+
       {/* Marquee Banner */}
       <div className="marquee-container" aria-hidden="true">
         <div className="marquee-content">
-          ⚡ ONE UPLOAD • 6 PLATFORMS • AUTO-SNAPPED TIMESTAMPS • VIRAL CAPTIONS • FFMPEG REFRAMING • INSTAGRAM REELS • YOUTUBE SHORTS • LINKEDIN • X (TWITTER) • SNAPCHAT • FACEBOOK • NO MID-SENTENCE CUTS •&nbsp;
+          ⚡ CONTEXT-AWARE TOPIC CUTTING • 0.25X–4X SPEED CONTROL • PITCH PRESERVED • 7 PLATFORMS • AUTO-SNAPPED SENTENCES • FFMPEG REFRAMING • INSTAGRAM REELS • YOUTUBE SHORTS • LINKEDIN • X (TWITTER) • SNAPCHAT • FACEBOOK •&nbsp;
         </div>
         <div className="marquee-content">
-          ⚡ ONE UPLOAD • 6 PLATFORMS • AUTO-SNAPPED TIMESTAMPS • VIRAL CAPTIONS • FFMPEG REFRAMING • INSTAGRAM REELS • YOUTUBE SHORTS • LINKEDIN • X (TWITTER) • SNAPCHAT • FACEBOOK • NO MID-SENTENCE CUTS •&nbsp;
+          ⚡ CONTEXT-AWARE TOPIC CUTTING • 0.25X–4X SPEED CONTROL • PITCH PRESERVED • 7 PLATFORMS • AUTO-SNAPPED SENTENCES • FFMPEG REFRAMING • INSTAGRAM REELS • YOUTUBE SHORTS • LINKEDIN • X (TWITTER) • SNAPCHAT • FACEBOOK •&nbsp;
         </div>
       </div>
 
@@ -184,7 +193,7 @@ export default function Home() {
                   <h3 style={{ fontSize: '1.2rem', fontWeight: 800 }}>Pipeline Customization</h3>
                 </div>
 
-                {/* Purpose Switcher: General Purpose vs Educational Purpose */}
+                {/* Purpose Switcher */}
                 <div style={{ display: 'flex', gap: '0.4rem', background: 'var(--color-latte)', padding: '4px', borderRadius: '10px', border: '2px solid var(--border)' }}>
                   <button
                     type="button"
@@ -241,7 +250,7 @@ export default function Home() {
               }}>
                 {purpose === 'educational' ? (
                   <span>
-                    <strong>🎓 Educational Mode Active:</strong> Generates conceptual study breakdowns, interactive review quiz, lecture chapters, key student takeaways, and step-by-step tutorial captions.
+                    <strong>🎓 Educational Mode Active:</strong> Extracts complete concept explanations, topic/subtopic boundaries, study quizzes, lecture chapters, and student takeaways.
                   </span>
                 ) : (
                   <span>
@@ -348,7 +357,83 @@ export default function Home() {
                     </select>
                   </div>
                 )}
+
+                {/* Default Export Speed (Media only) */}
+                {isMedia && (
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 700, fontSize: '0.9rem', marginBottom: '0.4rem' }}>
+                      Default Clip Speed:
+                    </label>
+                    <select
+                      className="brutal-input"
+                      value={defaultSpeed}
+                      onChange={(e) => setDefaultSpeed(parseFloat(e.target.value))}
+                    >
+                      {SPEED_PRESETS.map(p => (
+                        <option key={p.speed} value={p.speed}>
+                          {p.label} — {p.mode}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
+
+              {/* Per-Platform Pre-Export Speed Overrides */}
+              {isMedia && selectedPlatforms.length > 0 && (
+                <div style={{
+                  padding: '1rem',
+                  borderRadius: '12px',
+                  border: '2px solid var(--border)',
+                  background: 'var(--color-foam)',
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <Gauge size={16} color="var(--color-caramel)" />
+                      <span style={{ fontWeight: 800, fontSize: '0.9rem' }}>
+                        Per-Platform Export Speeds (Optional)
+                      </span>
+                    </div>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={preservePitch}
+                        onChange={(e) => setPreservePitch(e.target.checked)}
+                        style={{ accentColor: 'var(--color-caramel)' }}
+                      />
+                      <span>Preserve Audio Pitch</span>
+                    </label>
+                  </div>
+
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))',
+                    gap: '0.65rem',
+                  }}>
+                    {selectedPlatforms.map(pid => {
+                      const pSpec = platformsList.find(p => p.id === pid) || { id: pid, label: pid, emoji: '🎬' };
+                      const val = platformSpeeds[pid] ?? defaultSpeed;
+                      return (
+                        <div key={pid}>
+                          <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '0.25rem' }}>
+                            {pSpec.emoji} {pSpec.label}
+                          </label>
+                          <select
+                            className="brutal-input"
+                            value={val}
+                            onChange={(e) => setPlatformSpeeds(prev => ({ ...prev, [pid]: parseFloat(e.target.value) }))}
+                            style={{ padding: '0.35rem 0.6rem', fontSize: '0.82rem' }}
+                          >
+                            {SPEED_PRESETS.map(p => (
+                              <option key={p.speed} value={p.speed}>{p.label} ({p.mode})</option>
+                            ))}
+                          </select>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Notice if in Heuristic Mode */}
@@ -368,7 +453,7 @@ export default function Home() {
               }}>
                 <Sparkles size={20} color="var(--color-caramel)" style={{ flexShrink: 0 }} />
                 <span style={{ color: 'var(--text)', lineHeight: 1.5 }}>
-                  <strong style={{ color: 'var(--text)' }}>Intelligent Heuristic Mode:</strong> Running with tech keyword density scoring & sentence boundary snapping.
+                  <strong style={{ color: 'var(--text)' }}>Local Heuristic Fallback Mode:</strong> No AI API key configured. Topic boundaries will use local sentence &amp; lexical grouping rather than AI semantic analysis.
                 </span>
               </div>
             )}

@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from backend.config import settings
-from backend.routes import upload, process, results
+from backend.routes import upload, process, results, speed
 from backend.routes.settings import router as settings_router
 
 # Configure logging
@@ -36,6 +36,7 @@ app.mount("/files", StaticFiles(directory=str(settings.OUTPUT_DIR)), name="files
 app.include_router(upload.router)
 app.include_router(process.router)
 app.include_router(results.router)
+app.include_router(speed.router)
 app.include_router(settings_router)
 
 @app.get("/")

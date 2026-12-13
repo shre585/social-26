@@ -1,10 +1,25 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Download, AlertTriangle, Clock, Layers, Film, Share2, ChevronDown, ChevronUp, ArrowLeft, Sparkles } from 'lucide-react';
+import {
+  Download,
+  Clock,
+  Layers,
+  Film,
+  Share2,
+  ChevronDown,
+  ChevronUp,
+  ArrowLeft,
+  Gauge,
+} from 'lucide-react';
 import ProcessingStatus from '../components/ProcessingStatus';
 import ClipCard from '../components/ClipCard';
 import ExtrasPanel from '../components/ExtrasPanel';
 import CopyButton from '../components/CopyButton';
+import AIStatus from '../components/AIStatus';
+import TopicTimeline from '../components/TopicTimeline';
+import ClipEditor from '../components/ClipEditor';
+import SpeedControl from '../components/SpeedControl';
+import SpeedPreview from '../components/SpeedPreview';
 import { api } from '../services/api';
 
 export default function Results() {
@@ -15,8 +30,17 @@ export default function Results() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showTranscript, setShowTranscript] = useState(false);
+  const [selectedClipId, setSelectedClipId] = useState(null);
 
-  // Poll status every 1.5 seconds until completed or failed
+  // Original full-video speed control state
+  const [showOriginalSpeed, setShowOriginalSpeed] = useState(false);
+  const [origSpeed, setOrigSpeed] = useState(1.0);
+  const [origPreservePitch, setOrigPreservePitch] = useState(true);
+  const [origApplying, setOrigApplying] = useState(false);
+  const [origSpeedOutput, setOrigSpeedOutput] = useState(null);
+  const [origSpeedMsg, setOrigSpeedMsg] = useState('');
+  const [origSpeedErr, setOrigSpeedErr] = useState('');
+
   useEffect(() => {
     let intervalId = null;
     let isMounted = true;
@@ -29,10 +53,13 @@ export default function Results() {
 
         if (s.status === 'completed') {
           clearInterval(intervalId);
-          // Load full results
           const fullJob = await api.getResults(jobId);
           if (isMounted) {
             setJobResult(fullJob);
+            if (fullJob?.speed_settings?.original) {
+              setOrigSpeedOutput(fullJob.speed_settings.original);
+              setOrigSpeed(fullJob.speed_settings.original.speed || 1.0);
+            }
             setLoading(false);
           }
         } else if (s.status === 'failed') {
@@ -77,6 +104,80 @@ export default function Results() {
     setJobResult({ ...jobResult, clips: updatedClips });
   };
 
+  const handleClipSpeedApplied = (updatedClip) => {
+    if (!jobResult || !updatedClip) return;
+    const updatedClips = (jobResult.clips || []).map(c =>
+      c.id === updatedClip.id ? updatedClip : c
+    );
+    setJobResult({ ...jobResult, clips: updatedClips });
+  };
+
+  const handleClipsUpdated = (newClips, newExtras, newWarning) => {
+    if (!jobResult) return;
+    setJobResult(prev => ({
+      ...prev,
+      clips: newClips || prev.clips,
+      extras: newExtras !== undefined ? newExtras : prev.extras,
+      warning: newWarning !== undefined ? newWarning : prev.warning,
+    }));
+  };
+
+  const handleAnalysisRetried = (res) => {
+    if (!jobResult || !res) return;
+    setJobResult(prev => ({
+      ...prev,
+      ai_provider: res.ai_provider || prev.ai_provider,
+      ai_model: res.ai_model || prev.ai_model,
+      ai_status: res.ai_status || prev.ai_status,
+      warning: res.warning,
+      summary: res.summary || prev.summary,
+      keywords: res.keywords || prev.keywords,
+      clips: res.clips || prev.clips,
+      extras: res.extras || prev.extras,
+    }));
+  };
+
+  const handleSelectClipFromTimeline = (clipId) => {
+    setSelectedClipId(clipId);
+    const el = document.getElementById(clipId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const handleApplyOriginalSpeed = async (spd, pitch) => {
+    setOrigApplying(true);
+    setOrigSpeedMsg('');
+    setOrigSpeedErr('');
+    try {
+      const res = await api.applySpeed({
+        job_id: jobId,
+        clip_id: 'original',
+        speed: spd,
+        preserve_pitch: pitch,
+      });
+      setOrigSpeedOutput(res);
+      setOrigSpeedMsg(
+        `Original ${jobResult?.kind || 'media'} rendered at ${res.speed}x (${Number(res.adjusted_duration).toFixed(2)}s verified via ffprobe).`
+      );
+    } catch (err) {
+      setOrigSpeedErr(err.message || 'Failed to apply speed to original video');
+    } finally {
+      setOrigApplying(false);
+    }
+  };
+
+  const handleFocusTopicRegenerate = async (topicName) => {
+    const res = await api.regenerateClips({
+      job_id: jobId,
+      min_clip_seconds: jobResult?.pipeline_config?.min_clip_seconds || 15,
+      max_clip_seconds: jobResult?.pipeline_config?.max_clip_seconds || 60,
+      max_clips: jobResult?.pipeline_config?.max_clips || 5,
+      topic_filter: [topicName],
+    });
+    handleClipsUpdated(res.clips, res.extras, res.warning);
+  };
+
   if (error) {
     return (
       <div style={{ maxWidth: '800px', margin: '3rem auto', padding: '0 1.5rem' }}>
@@ -89,7 +190,6 @@ export default function Results() {
     );
   }
 
-  // Still processing
   if (!jobResult || statusData?.status === 'processing' || statusData?.status === 'pending') {
     return (
       <div style={{ maxWidth: '900px', margin: '2rem auto', padding: '0 1.5rem' }}>
@@ -101,9 +201,27 @@ export default function Results() {
     );
   }
 
-  const { filename, kind, summary, warning, keywords, metadata, clips, extras, transcript } = jobResult;
-  const durationSec = metadata?.duration || 0;
+  const {
+    filename,
+    kind,
+    summary,
+    warning,
+    keywords,
+    metadata,
+    clips,
+    extras,
+    transcript,
+    scenes,
+    topics,
+    ai_provider,
+    ai_model,
+    ai_status,
+    pipeline_config,
+  } = jobResult;
+  const durationSec = metadata?.original_duration || metadata?.duration || 0;
   const platformCount = clips && clips[0] ? Object.keys(clips[0].platforms || {}).length : 0;
+  const isMedia = kind === 'video' || kind === 'audio';
+  const originalSourceUrl = `/api/download/${jobId}/${encodeURIComponent(filename)}`;
 
   return (
     <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '2rem 1.5rem 5rem' }}>
@@ -114,15 +232,29 @@ export default function Results() {
           <span>New Repurpose</span>
         </Link>
 
-        <a
-          href={api.getDownloadAllUrl(jobId)}
-          download={`repurposed_${jobId}.zip`}
-          className="brutal-btn brutal-btn-matcha"
-          style={{ textDecoration: 'none', padding: '0.65rem 1.4rem' }}
-        >
-          <Download size={18} />
-          <span>Download Everything (.ZIP)</span>
-        </a>
+        <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
+          {isMedia && (
+            <button
+              type="button"
+              onClick={() => setShowOriginalSpeed(prev => !prev)}
+              className="brutal-btn brutal-btn-secondary"
+              style={{ padding: '0.55rem 1rem', fontSize: '0.85rem' }}
+            >
+              <Gauge size={16} />
+              <span>{showOriginalSpeed ? 'Hide Full Video Speed' : 'Full Video Speed Control'}</span>
+            </button>
+          )}
+
+          <a
+            href={api.getDownloadAllUrl(jobId)}
+            download={`repurposed_${jobId}.zip`}
+            className="brutal-btn brutal-btn-matcha"
+            style={{ textDecoration: 'none', padding: '0.65rem 1.4rem' }}
+          >
+            <Download size={18} />
+            <span>Download Everything (.ZIP)</span>
+          </a>
+        </div>
       </div>
 
       {/* Main Title & Summary */}
@@ -144,7 +276,6 @@ export default function Results() {
           {summary || 'Content synthesized and repurposed into tailored multi-channel assets.'}
         </p>
 
-        {/* Global Keyword Tags */}
         {keywords && keywords.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
             {keywords.map((kw, i) => (
@@ -156,30 +287,70 @@ export default function Results() {
         )}
       </div>
 
-      {/* Heuristic / AI Status Banner */}
-      {warning && (
-        <div style={{
-          background: 'var(--card-bg)',
-          color: 'var(--text)',
-          border: 'var(--border-width) solid var(--border)',
-          borderRadius: '14px',
-          padding: '1rem 1.25rem',
-          marginBottom: '2rem',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.85rem',
-          boxShadow: 'var(--shadow-offset)'
-        }}>
-          <Sparkles size={20} color="var(--color-caramel)" style={{ flexShrink: 0 }} />
-          <div>
-            <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
-              {warning.toLowerCase().includes('not configured') || warning.toLowerCase().includes('heuristic')
-                ? 'Intelligent Heuristic Topic Extractor'
-                : 'AI Engine Notice'}
+      {/* AI Status & Retry Panel */}
+      <AIStatus
+        jobId={jobId}
+        jobProvider={ai_provider}
+        jobModel={ai_model}
+        jobAiStatus={ai_status}
+        warning={warning}
+        onAnalysisRetried={handleAnalysisRetried}
+      />
+
+      {/* Full Original Video/Audio Speed Panel (toggleable) */}
+      {isMedia && showOriginalSpeed && (
+        <div className="brutal-card" style={{ padding: '1.5rem', marginBottom: '2rem' }}>
+          <h3 style={{ fontSize: '1.25rem', fontWeight: 800, marginBottom: '1rem' }}>
+            Complete Original {kind === 'audio' ? 'Audio' : 'Video'} Speed Control
+          </h3>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+            gap: '1.25rem',
+            alignItems: 'start',
+          }}>
+            <div>
+              <SpeedPreview
+                src={origSpeedOutput?.url || originalSourceUrl}
+                kind={kind}
+                speed={origSpeed}
+                renderedSpeed={origSpeedOutput?.speed || 1.0}
+                preservePitch={origPreservePitch}
+                originalDuration={durationSec}
+                aspectRatio="16/9"
+                maxWidth="100%"
+              />
+              {origSpeedOutput?.download && (
+                <div style={{ marginTop: '0.65rem', textAlign: 'center' }}>
+                  <a
+                    href={origSpeedOutput.download}
+                    download
+                    className="brutal-btn brutal-btn-matcha"
+                    style={{ padding: '0.45rem 0.95rem', fontSize: '0.84rem', textDecoration: 'none' }}
+                  >
+                    <Download size={14} />
+                    <span>Download Full {kind} ({origSpeedOutput.speed}x)</span>
+                  </a>
+                </div>
+              )}
             </div>
-            <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', lineHeight: 1.4, marginTop: '2px' }}>
-              {warning}
-            </div>
+
+            <SpeedControl
+              title={`Full ${filename} Speed`}
+              speed={origSpeed}
+              onSpeedChange={setOrigSpeed}
+              preservePitch={origPreservePitch}
+              onPreservePitchChange={setOrigPreservePitch}
+              originalDuration={durationSec}
+              appliedSpeed={origSpeedOutput?.speed || 1.0}
+              appliedDuration={origSpeedOutput?.adjusted_duration || null}
+              onApplySpeed={handleApplyOriginalSpeed}
+              onResetSpeed={() => handleApplyOriginalSpeed(1.0, origPreservePitch)}
+              isApplying={origApplying}
+              applyLabel="Render Full File at Speed"
+              statusMessage={origSpeedMsg}
+              errorMessage={origSpeedErr}
+            />
           </div>
         </div>
       )}
@@ -207,7 +378,7 @@ export default function Results() {
             {clips ? clips.length : 0}
           </div>
           <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
-            Cut Highlight Clips
+            Cut Topic Clips
           </span>
         </div>
 
@@ -232,10 +403,32 @@ export default function Results() {
         </div>
       </div>
 
+      {/* Topic Timeline */}
+      <TopicTimeline
+        clips={clips}
+        topics={topics}
+        scenes={scenes}
+        totalDuration={durationSec}
+        selectedClipId={selectedClipId}
+        onSelectClip={handleSelectClipFromTimeline}
+      />
+
+      {/* Clip Editor & Platform Speed Studio */}
+      {transcript && transcript.length > 0 && (
+        <ClipEditor
+          jobId={jobId}
+          kind={kind}
+          topics={topics}
+          clips={clips}
+          pipelineConfig={pipeline_config}
+          onClipsUpdated={handleClipsUpdated}
+        />
+      )}
+
       {/* Highlight Clips */}
       <section style={{ marginBottom: '3.5rem' }}>
         <h2 style={{ fontSize: '1.75rem', marginBottom: '1.25rem' }}>
-          Platform-Ready Highlight Clips
+          Context-Cut Highlight Clips
         </h2>
         {clips && clips.length > 0 ? (
           clips.map((clip) => (
@@ -244,20 +437,29 @@ export default function Results() {
               clip={clip}
               jobId={jobId}
               kind={kind}
+              highlighted={selectedClipId === clip.id}
               onUpdateContent={handleUpdateClipContent}
+              onSpeedApplied={handleClipSpeedApplied}
+              onRegenerateTopic={transcript && transcript.length > 0 ? handleFocusTopicRegenerate : null}
             />
           ))
         ) : (
           <div className="brutal-card" style={{ padding: '1.5rem', textAlign: 'center' }}>
-            <p style={{ color: 'var(--text-muted)' }}>No video clips required for this input mode.</p>
+            <p style={{ color: 'var(--text-muted)' }}>
+              {transcript && transcript.length === 0 && isMedia
+                ? 'No spoken speech was detected in this media, so no speech-based topic clips were cut. You can still use Full Video Speed Control above.'
+                : 'No clips generated. Try adjusting duration or topic filters in the Clip Studio above.'}
+            </p>
           </div>
         )}
       </section>
 
-      {/* Extras Panel (Blog, X Thread, LinkedIn, SEO, Chapters) */}
-      <section style={{ marginBottom: '3.5rem' }}>
-        <ExtrasPanel extras={extras} />
-      </section>
+      {/* Extras Panel */}
+      {extras && (
+        <section style={{ marginBottom: '3.5rem' }}>
+          <ExtrasPanel extras={extras} />
+        </section>
+      )}
 
       {/* Collapsible Full Transcript Section */}
       {transcript && transcript.length > 0 && (
@@ -276,7 +478,7 @@ export default function Results() {
                 Full Timestamped Transcript ({transcript.length} segments)
               </h3>
               <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                Speech transcribed with faster-whisper and VAD sentence splitting.
+                Speech transcribed with faster-whisper and sentence-aligned boundary preservation.
               </p>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>

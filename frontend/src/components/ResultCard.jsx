@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, FileText, Check, Save, Clock, Lightbulb } from 'lucide-react';
 import CopyButton from './CopyButton';
 import { api } from '../services/api';
@@ -9,8 +9,15 @@ export default function ResultCard({ jobId, clipId, platformId, platformData, sr
   const [isEditing, setIsEditing] = useState(false);
   const [title, setTitle] = useState(content.title || '');
   const [caption, setCaption] = useState(content.caption || '');
+  const [hashtagsText, setHashtagsText] = useState((content.hashtags || []).join(' '));
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+
+  useEffect(() => {
+    setTitle(content.title || '');
+    setCaption(content.caption || '');
+    setHashtagsText((content.hashtags || []).join(' '));
+  }, [content.title, content.caption, content.hashtags]);
 
   const charLimit = content.char_limit || 2200;
   const currentChars = (isEditing ? caption : content.text).length;
@@ -19,9 +26,15 @@ export default function ResultCard({ jobId, clipId, platformId, platformData, sr
   const handleSave = async () => {
     setIsSaving(true);
     try {
+      const parsedTags = hashtagsText
+        .split(/[\s,]+/)
+        .map(t => t.trim())
+        .filter(Boolean);
+
       const res = await api.updateClipContent(jobId, clipId, platformId, {
         title,
-        caption
+        caption,
+        hashtags: parsedTags,
       });
       setIsSaving(false);
       setIsEditing(false);
@@ -55,12 +68,22 @@ export default function ResultCard({ jobId, clipId, platformId, platformData, sr
         paddingBottom: '0.75rem',
         borderBottom: '2px solid var(--border)'
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
           <span style={{ fontSize: '1.3rem' }}>{emoji}</span>
           <h4 style={{ fontSize: '1.1rem', fontWeight: 800 }}>{label}</h4>
           <span className="brutal-badge" style={{ backgroundColor: 'var(--color-latte)', fontSize: '0.7rem' }}>
             {aspect}
           </span>
+          {media && media.speed && (
+            <span className="brutal-badge" style={{
+              backgroundColor: media.speed_processed ? 'var(--color-caramel)' : 'var(--color-foam)',
+              color: media.speed_processed ? '#FFFBF3' : 'var(--text)',
+              fontSize: '0.7rem',
+              textTransform: 'none',
+            }}>
+              {media.speed}x
+            </span>
+          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -124,6 +147,20 @@ export default function ResultCard({ jobId, clipId, platformId, platformData, sr
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
               style={{ padding: '0.5rem 0.75rem', fontSize: '0.9rem', resize: 'vertical' }}
+            />
+          </div>
+
+          <div>
+            <label style={{ fontSize: '0.8rem', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
+              Hashtags (space or comma separated):
+            </label>
+            <input
+              type="text"
+              className="brutal-input"
+              value={hashtagsText}
+              onChange={(e) => setHashtagsText(e.target.value)}
+              placeholder="#Python #Coding #Tutorial"
+              style={{ padding: '0.5rem 0.75rem', fontSize: '0.9rem' }}
             />
           </div>
 
@@ -197,7 +234,7 @@ export default function ResultCard({ jobId, clipId, platformId, platformData, sr
             className="brutal-btn brutal-btn-secondary"
             style={{ padding: '0.45rem 0.85rem', fontSize: '0.85rem', borderWidth: '2px' }}
           >
-            Edit Caption
+            Edit Caption & Hashtags
           </button>
         )}
 

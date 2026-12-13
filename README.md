@@ -48,7 +48,15 @@
 - **Dynamic FFmpeg Reframing**:
   - **Blurred Background Reframing**: Scales video into blurred 9:16 background with centered sharp foreground overlay.
   - **Center Crop**: Crisp zoomed center crop for portrait screens.
-  - Fast seeking with `-ss` before `-i`, H.264 `veryfast`, `crf 23`, AAC audio, `+faststart`.
+  - Fast seeking with `-ss` before `-i`, H.264 `veryfast`, `crf 20/23`, AAC audio, `+faststart`.
+- **Production Video Speed Control (`0.25x` – `4x`)**:
+  - Presets (`0.25x` Ultra Slow Motion, `0.5x`, `0.75x`, `1x`, `1.25x`, `1.5x`, `2x`, `3x`, `4x` Maximum Fast) plus custom `0.25x–4x` slider.
+  - Live HTML5 preview synced to selected speed, plus real FFmpeg rendering (`setpts=(PTS-STARTPTS)/SPEED` + chained `atempo` filters preserving audio pitch and A/V sync).
+  - Supports original uploaded media, complete clips, individual clips, and per-platform speeds (e.g. Instagram 1.5x, YouTube Shorts 1x, Facebook 2x) with `ffprobe` duration verification.
+- **Modular AI Provider Architecture (`backend/services/ai_providers/`)**:
+  - Separate adapters for **Google Gemini**, **OpenAI**, and **Anthropic Claude** behind `BaseAIProvider` + `provider_factory.py`.
+  - Dynamic model availability verification, Pydantic structured JSON validation, exponential backoff retries, rate-limit/timeout handling, and chunked context-preserving transcript analysis with intelligent topic merging.
+  - Transparent local heuristic fallback with visible UI warnings when keys are missing or APIs fail.
 - **Platform Specs as Single Source of Truth**:
   - **Instagram Reels**: 9:16 (1080x1920), ≤90s, tone-tailored CTA, up to 10 hashtags.
   - **YouTube Shorts**: 9:16 (1080x1920), ≤60s, punchy title with `#Shorts`, 5 hashtags.
@@ -167,6 +175,11 @@ docker-compose up --build
 | `POST` | `/api/upload-url` | Download video from YouTube/URL via `yt-dlp` |
 | `POST` | `/api/process` | Initiate multi-stage background repurposing pipeline |
 | `GET` | `/api/status/{job_id}` | Real-time stage, progress %, and message polling |
+| `GET` | `/api/ai/status` | AI provider availability, verified model, and fallback status |
+| `POST` | `/api/analyze/retry` | Retry AI topic analysis on an existing job transcript |
+| `POST` | `/api/clips/regenerate` | Regenerate clips with updated topic filters, durations, or speeds |
+| `POST` | `/api/speed/preview` | Calculate expected adjusted duration and FFmpeg speed filters |
+| `POST` | `/api/speed/apply` | Render speed-adjusted original media, clips, or platform exports via FFmpeg |
 | `GET` | `/api/results/{job_id}` | Full results, clips, timestamps, and generated copy |
 | `GET` | `/api/jobs` | List past repurposing jobs and clip counts |
 | `DELETE` | `/api/results/{job_id}` | Delete job files and metadata |

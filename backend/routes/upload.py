@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from backend.config import settings
 from backend.models.schemas import UploadResponse, UploadUrlRequest
+from backend.services.transcription import probe_media
 from backend.utils.file_utils import (
     generate_job_id,
     get_job_dir,
@@ -54,6 +55,7 @@ async def upload_file(file: UploadFile = File(...)):
 
     size_mb = round(total_bytes / (1024 * 1024), 2)
     now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    media_meta = probe_media(target_path) if kind in {"video", "audio"} else {}
 
     job_data = {
         "job_id": job_id,
@@ -68,15 +70,31 @@ async def upload_file(file: UploadFile = File(...)):
         "error": None,
         "warning": None,
         "ai_provider": settings.active_llm_provider,
+        "ai_model": None,
+        "ai_status": "pending",
+        "speech_detected": True,
         "created_at": now_iso,
         "updated_at": now_iso,
-        "metadata": {"size_mb": size_mb},
+        "metadata": {
+            "size_mb": size_mb,
+            "duration": media_meta.get("duration", 0.0),
+            "original_duration": media_meta.get("duration", 0.0),
+            "width": media_meta.get("width", 0),
+            "height": media_meta.get("height", 0),
+            "has_video": media_meta.get("has_video", kind == "video"),
+            "has_audio": media_meta.get("has_audio", kind in {"video", "audio"}),
+        },
+        "pipeline_config": {},
         "transcript": [],
         "scenes": [],
+        "topics": [],
         "summary": None,
         "keywords": [],
         "clips": [],
-        "extras": None
+        "extras": None,
+        "speed_settings": {},
+        "original_speed_outputs": {},
+        "processing_errors": []
     }
     save_job(job_id, job_data)
 
@@ -85,6 +103,7 @@ async def upload_file(file: UploadFile = File(...)):
         filename=safe_name,
         kind=kind,
         size_mb=size_mb,
+        duration=media_meta.get("duration", 0.0) if media_meta else None,
         message="Upload complete"
     )
 
@@ -137,6 +156,7 @@ async def upload_from_url(req: UploadUrlRequest):
     size_mb = round(target_path.stat().st_size / (1024 * 1024), 2)
     kind = get_kind_from_filename(target_path.name)
     now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    media_meta = probe_media(target_path) if kind in {"video", "audio"} else {}
 
     job_data = {
         "job_id": job_id,
@@ -151,15 +171,32 @@ async def upload_from_url(req: UploadUrlRequest):
         "error": None,
         "warning": None,
         "ai_provider": settings.active_llm_provider,
+        "ai_model": None,
+        "ai_status": "pending",
+        "speech_detected": True,
         "created_at": now_iso,
         "updated_at": now_iso,
-        "metadata": {"size_mb": size_mb, "source_url": url},
+        "metadata": {
+            "size_mb": size_mb,
+            "source_url": url,
+            "duration": media_meta.get("duration", 0.0),
+            "original_duration": media_meta.get("duration", 0.0),
+            "width": media_meta.get("width", 0),
+            "height": media_meta.get("height", 0),
+            "has_video": media_meta.get("has_video", kind == "video"),
+            "has_audio": media_meta.get("has_audio", kind in {"video", "audio"}),
+        },
+        "pipeline_config": {},
         "transcript": [],
         "scenes": [],
+        "topics": [],
         "summary": None,
         "keywords": [],
         "clips": [],
-        "extras": None
+        "extras": None,
+        "speed_settings": {},
+        "original_speed_outputs": {},
+        "processing_errors": []
     }
     save_job(job_id, job_data)
 
@@ -168,5 +205,6 @@ async def upload_from_url(req: UploadUrlRequest):
         filename=target_path.name,
         kind=kind,
         size_mb=size_mb,
+        duration=media_meta.get("duration", 0.0) if media_meta else None,
         message="URL downloaded successfully"
     )

@@ -194,5 +194,66 @@ export const api = {
     } catch (err) {
       handleNetworkError(err);
     }
+  },
+
+  async getAIStatus(verify = true) {
+    try {
+      const res = await fetch(`${BASE_URL}/api/ai/status?verify=${verify ? 'true' : 'false'}`);
+      return await handleResponse(res);
+    } catch (err) {
+      handleNetworkError(err);
+    }
+  },
+
+  async previewSpeed(payload) {
+    try {
+      const res = await fetch(`${BASE_URL}/api/speed/preview`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      return await handleResponse(res);
+    } catch (err) {
+      handleNetworkError(err);
+    }
+  },
+
+  async applySpeed(payload) {
+    try {
+      const res = await fetch(`${BASE_URL}/api/speed/apply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      return await handleResponse(res);
+    } catch (err) {
+      handleNetworkError(err);
+    }
+  },
+
+  async regenerateClips(payload) {
+    try {
+      const res = await fetch(`${BASE_URL}/api/clips/regenerate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      return await handleResponse(res);
+    } catch (err) {
+      handleNetworkError(err);
+    }
+  },
+
+  async retryAnalysis(payload) {
+    try {
+      const res = await fetch(`${BASE_URL}/api/analyze/retry`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      return await handleResponse(res);
+    } catch (err) {
+      handleNetworkError(err);
+    }
   }
 };

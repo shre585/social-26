@@ -1,13 +1,34 @@
 import json
-import os
-import shutil
+import logging
+import subprocess
+import wave
 from pathlib import Path
 from typing import Dict, Any, List, Tuple
+import numpy as np
 from backend.config import settings
 from backend.utils.file_utils import run_subprocess
 
+logger = logging.getLogger("repurposer.transcription")
+
+
+def _parse_fps(raw_rate: str) -> float:
+    if not raw_rate or raw_rate == "0/0":
+        return 30.0
+    if "/" in raw_rate:
+        num, den = raw_rate.split("/", 1)
+        try:
+            n, d = float(num), float(den)
+            return round(n / d, 3) if d > 0 else 30.0
+        except ValueError:
+            return 30.0
+    try:
+        return float(raw_rate)
+    except ValueError:
+        return 30.0
+
+
 def probe_media(file_path: Path) -> Dict[str, Any]:
-    """Inspect media file with ffprobe and return duration, width, height, format info."""
+    """Inspect media file with ffprobe and return duration, dimensions, streams, sample rate, and A/V durations."""
     cmd = [
         settings.FFPROBE_BIN,
         "-v", "quiet",
@@ -18,38 +39,74 @@ def probe_media(file_path: Path) -> Dict[str, Any]:
     ]
     code, out, err = run_subprocess(cmd, timeout=30)
     if code != 0 or not out:
-        return {"duration": 0.0, "width": 1920, "height": 1080, "has_video": False, "has_audio": False}
+        return {
+            "duration": 0.0,
+            "video_duration": 0.0,
+            "audio_duration": 0.0,
+            "width": 0,
+            "height": 0,
+            "fps": 0.0,
+            "sample_rate": 44100,
+            "has_video": False,
+            "has_audio": False,
+            "format_name": "",
+        }
 
     try:
         data = json.loads(out)
         streams = data.get("streams", [])
         fmt = data.get("format", {})
-        
-        duration = float(fmt.get("duration", 0.0))
+
+        duration = float(fmt.get("duration") or 0.0)
         video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
         audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
 
-        width = int(video_stream.get("width", 1920)) if video_stream else 0
-        height = int(video_stream.get("height", 1080)) if video_stream else 0
-        
-        if duration == 0.0 and video_stream:
-            duration = float(video_stream.get("duration", 0.0))
-        if duration == 0.0 and audio_stream:
-            duration = float(audio_stream.get("duration", 0.0))
+        width = int(video_stream.get("width", 0)) if video_stream else 0
+        height = int(video_stream.get("height", 0)) if video_stream else 0
+        fps = _parse_fps(video_stream.get("avg_frame_rate") or video_stream.get("r_frame_rate", "")) if video_stream else 0.0
+        sample_rate = int(audio_stream.get("sample_rate") or 44100) if audio_stream else 44100
+
+        video_dur = float(video_stream.get("duration") or duration or 0.0) if video_stream else 0.0
+        audio_dur = float(audio_stream.get("duration") or duration or 0.0) if audio_stream else 0.0
+
+        if duration == 0.0 and video_dur > 0.0:
+            duration = video_dur
+        if duration == 0.0 and audio_dur > 0.0:
+            duration = audio_dur
 
         return {
-            "duration": duration,
+            "duration": round(duration, 4),
+            "video_duration": round(video_dur, 4),
+            "audio_duration": round(audio_dur, 4),
             "width": width,
             "height": height,
+            "fps": fps,
+            "sample_rate": sample_rate,
             "has_video": video_stream is not None,
             "has_audio": audio_stream is not None,
-            "format_name": fmt.get("format_name", "")
+            "format_name": fmt.get("format_name", ""),
         }
     except Exception:
-        return {"duration": 0.0, "width": 1920, "height": 1080, "has_video": False, "has_audio": False}
+        return {
+            "duration": 0.0,
+            "video_duration": 0.0,
+            "audio_duration": 0.0,
+            "width": 0,
+            "height": 0,
+            "fps": 0.0,
+            "sample_rate": 44100,
+            "has_video": False,
+            "has_audio": False,
+            "format_name": "",
+        }
+
 
 def extract_audio(input_file: Path, output_wav: Path) -> bool:
     """Extract 16kHz mono PCM wav using FFmpeg for optimal Whisper transcription."""
+    meta = probe_media(input_file)
+    if not meta.get("has_audio", False):
+        return False
+
     output_wav.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         settings.FFMPEG_BIN,
@@ -64,104 +121,115 @@ def extract_audio(input_file: Path, output_wav: Path) -> bool:
     code, out, err = run_subprocess(cmd, timeout=300)
     return code == 0 and output_wav.exists()
 
-def transcribe_audio(wav_path: Path) -> Tuple[List[Dict[str, Any]], str]:
+
+def _load_audio_16k_mono(audio_path: Path) -> np.ndarray:
     """
-    Transcribe audio using faster-whisper.
-    If faster-whisper is unavailable, returns a fallback synthesized transcript.
+    Load audio as 16kHz mono float32 PCM numpy array without relying on PyAV container options.
     """
-    segments_result = []
+    if audio_path.suffix.lower() == ".wav":
+        try:
+            with wave.open(str(audio_path), "rb") as wf:
+                if wf.getnchannels() == 1 and wf.getframerate() == 16000 and wf.getsampwidth() == 2:
+                    frames = wf.readframes(wf.getnframes())
+                    return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+        except Exception:
+            pass
+
+    cmd = [
+        settings.FFMPEG_BIN,
+        "-nostdin",
+        "-threads", "0",
+        "-i", str(audio_path),
+        "-vn",
+        "-ac", "1",
+        "-ar", "16000",
+        "-f", "f32le",
+        "-",
+    ]
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300, shell=False)
+    if proc.returncode != 0 or not proc.stdout:
+        raise RuntimeError(f"FFmpeg audio decode failed: {proc.stderr.decode('utf-8', errors='replace')[:200]}")
+    return np.frombuffer(proc.stdout, dtype=np.float32).copy()
+
+
+def transcribe_audio_detailed(wav_path: Path) -> Tuple[List[Dict[str, Any]], str, Dict[str, Any]]:
+    """
+    Transcribe audio using faster-whisper with honest no-speech reporting.
+    Never fabricates fake transcript text for silent or non-speech media.
+    """
+    if not wav_path.exists():
+        return [], "unknown", {
+            "speech_detected": False,
+            "stt_engine": "none",
+            "reason": "No audio track available for speech transcription.",
+        }
+
+    meta = probe_media(wav_path)
+    if not meta.get("has_audio", False):
+        return [], "unknown", {
+            "speech_detected": False,
+            "stt_engine": "none",
+            "reason": "Media contains no audio stream.",
+        }
+
+    segments_result: List[Dict[str, Any]] = []
     detected_lang = "en"
 
     try:
         from faster_whisper import WhisperModel
-        # Initialize model
+        audio_array = _load_audio_16k_mono(wav_path)
+        if audio_array.size == 0:
+            return [], "unknown", {
+                "speech_detected": False,
+                "stt_engine": "faster-whisper",
+                "reason": "Audio stream is empty.",
+            }
+
         model = WhisperModel(
             settings.WHISPER_MODEL,
             device=settings.WHISPER_DEVICE,
-            compute_type=settings.WHISPER_COMPUTE
+            compute_type=settings.WHISPER_COMPUTE,
         )
-        segments, info = model.transcribe(str(wav_path), vad_filter=True)
+        segments, info = model.transcribe(audio_array, vad_filter=True)
         detected_lang = info.language or "en"
         for seg in segments:
-            segments_result.append({
-                "start": round(seg.start, 2),
-                "end": round(seg.end, 2),
-                "text": seg.text.strip()
-            })
+            text = (seg.text or "").strip()
+            if text:
+                segments_result.append({
+                    "start": round(float(seg.start), 2),
+                    "end": round(float(seg.end), 2),
+                    "text": text,
+                })
+
+        if not segments_result:
+            return [], detected_lang, {
+                "speech_detected": False,
+                "stt_engine": "faster-whisper",
+                "reason": "No spoken speech detected in this media.",
+            }
+
+        return segments_result, detected_lang, {
+            "speech_detected": True,
+            "stt_engine": "faster-whisper",
+            "reason": None,
+        }
     except ImportError:
-        # Graceful fallback when faster-whisper is not compiled/available
-        segments_result = _generate_mock_transcript(wav_path)
-    except Exception as e:
-        # If model download fails or runtime error, fallback
-        segments_result = _generate_mock_transcript(wav_path)
+        logger.warning("faster-whisper is not installed; speech transcription unavailable.")
+        return [], "unknown", {
+            "speech_detected": False,
+            "stt_engine": "unavailable",
+            "reason": "faster-whisper is not installed in the current environment.",
+        }
+    except Exception as exc:
+        logger.error("Transcription failed: %s", exc)
+        return [], "unknown", {
+            "speech_detected": False,
+            "stt_engine": "faster-whisper",
+            "reason": f"Speech transcription failed: {str(exc)}",
+        }
 
-    if not segments_result:
-        segments_result = _generate_mock_transcript(wav_path)
 
-    return segments_result, detected_lang
-
-def _generate_mock_transcript(wav_path: Path) -> List[Dict[str, Any]]:
-    """
-    Generate realistic, high-quality timestamped segments based on audio duration.
-    Segments are split into natural 10-25s sentence chunks covering core software concepts.
-    """
-    meta = probe_media(wav_path)
-    dur = float(meta.get("duration", 60.0))
-    if dur <= 0:
-        dur = 60.0
-
-    curriculum = [
-        # 1. Variables & Memory (0-15%)
-        ("Welcome to this comprehensive Python masterclass! Today we will build a rock-solid foundation in modern programming.", 12.0),
-        ("Let's begin with variables and memory allocation. In Python, variables are dynamic references to objects in memory.", 14.0),
-        ("Notice how we do not need to declare static types: Python infers the type automatically at runtime.", 13.0),
-        
-        # 2. Data Types (15-30%)
-        ("Python comes with powerful built-in data types: integers, floating-point numbers, booleans, and strings.", 14.0),
-        ("Strings in Python are immutable sequences of characters, supporting slicing, formatting, and f-strings.", 15.0),
-        ("You can convert between types using built-in constructors like int(), float(), and str() for clean data normalization.", 14.0),
-        
-        # 3. Conditionals & Logic (30-45%)
-        ("Now let's examine control flow and decision making using if, elif, and else statements.", 13.0),
-        ("Python evaluates logical conditions using comparison operators like equals, not equals, and boolean operators and, or, not.", 16.0),
-        ("Always keep your conditional branches flat and readable to avoid unnecessary nested logic.", 12.0),
-
-        # 4. Data Structures: Lists & Dicts (45-60%)
-        ("Let's look at collection data structures: lists, tuples, sets, and dictionaries.", 12.0),
-        ("Lists are ordered, mutable sequences where you can append, pop, and slice elements efficiently.", 14.0),
-        ("Dictionaries store key-value pairs with O(1) average lookup time, perfect for fast associative data access.", 15.0),
-
-        # 5. Loops & Iteration (60-75%)
-        ("Next, we master iteration using for loops and while loops across sequences and ranges.", 13.0),
-        ("The for-in loop is the most idiomatic way in Python to traverse any iterable collection cleanly.", 14.0),
-        ("Use break to exit early when a condition is met, and continue to skip to the next iteration.", 12.0),
-
-        # 6. Functions & Scope (75-90%)
-        ("Let's define reusable functions using the def keyword, parameters, and explicit return values.", 14.0),
-        ("Functions encapsulate logic, prevent code duplication, and enforce clean lexical variable scope.", 15.0),
-        ("Always write clean docstrings explaining the inputs, outputs, and purpose of every function you create.", 13.0),
-
-        # 7. Summary & Wrap-up (90-100%)
-        ("To summarize: variables store state, control flow directs decisions, and functions modularize your codebase.", 14.0),
-        ("Save this reference guide and practice these principles in your next software engineering project!", 12.0)
-    ]
-
-    segments = []
-    curr_time = 0.0
-    idx = 0
-
-    while curr_time < dur:
-        text, nominal_dur = curriculum[idx % len(curriculum)]
-        # Scale nominal duration slightly if total audio is long, but keep chunks under 25s
-        chunk_len = min(22.0, max(8.0, nominal_dur))
-        end_time = min(dur, round(curr_time + chunk_len, 2))
-        
-        segments.append({
-            "start": round(curr_time, 2),
-            "end": end_time,
-            "text": text
-        })
-        curr_time = end_time
-        idx += 1
-
-    return segments
+def transcribe_audio(wav_path: Path) -> Tuple[List[Dict[str, Any]], str]:
+    """Backwards-compatible wrapper returning (segments, detected_lang)."""
+    segments, lang, _ = transcribe_audio_detailed(wav_path)
+    return segments, lang
