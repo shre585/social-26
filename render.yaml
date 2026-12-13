@@ -23,7 +23,7 @@ services:
       - key: WHISPER_COMPUTE
         value: int8
       - key: CORS_ORIGINS
-        value: "*"
+        value: "https://social-26-frontend.onrender.com"
 
   # 2. React / Vite Frontend Static Site
   - type: web
