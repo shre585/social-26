@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, X, Download } from 'lucide-react';
 import SpeedControl from './SpeedControl';
 import SpeedPreview from './SpeedPreview';
-import { api } from '../services/api';
+import { api, resolveApiUrl } from '../services/api';
 
 export default function FilePreview({ fileData, rawFile, onClear }) {
   const { job_id, filename, kind, size_mb, duration } = fileData;
@@ -33,7 +33,9 @@ export default function FilePreview({ fileData, rawFile, onClear }) {
   }, [objectUrl]);
 
   // Fallback to server file URL for URL-imported videos
-  const mediaSrc = appliedOutput?.url || objectUrl || (job_id && filename ? `/api/download/${job_id}/${encodeURIComponent(filename)}` : null);
+  const mediaSrc = appliedOutput?.url
+    ? resolveApiUrl(appliedOutput.url)
+    : (objectUrl || (job_id && filename ? resolveApiUrl(`/api/download/${job_id}/${encodeURIComponent(filename)}`) : null));
   const renderedSpeed = appliedOutput?.speed || 1.0;
   const effectiveDuration = detectedDuration || appliedOutput?.original_duration || 0;
 
@@ -137,7 +139,7 @@ export default function FilePreview({ fileData, rawFile, onClear }) {
             {appliedOutput?.download && (
               <div style={{ marginTop: '0.65rem', textAlign: 'center' }}>
                 <a
-                  href={appliedOutput.download}
+                  href={resolveApiUrl(appliedOutput.download)}
                   download
                   className="brutal-btn brutal-btn-matcha"
                   style={{ padding: '0.4rem 0.9rem', fontSize: '0.82rem', textDecoration: 'none' }}

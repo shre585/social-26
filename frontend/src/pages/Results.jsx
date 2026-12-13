@@ -20,7 +20,7 @@ import TopicTimeline from '../components/TopicTimeline';
 import ClipEditor from '../components/ClipEditor';
 import SpeedControl from '../components/SpeedControl';
 import SpeedPreview from '../components/SpeedPreview';
-import { api } from '../services/api';
+import { api, resolveApiUrl } from '../services/api';
 
 export default function Results() {
   const { jobId } = useParams();
@@ -221,7 +221,7 @@ export default function Results() {
   const durationSec = metadata?.original_duration || metadata?.duration || 0;
   const platformCount = clips && clips[0] ? Object.keys(clips[0].platforms || {}).length : 0;
   const isMedia = kind === 'video' || kind === 'audio';
-  const originalSourceUrl = `/api/download/${jobId}/${encodeURIComponent(filename)}`;
+  const originalSourceUrl = resolveApiUrl(`/api/download/${jobId}/${encodeURIComponent(filename)}`);
 
   return (
     <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '2rem 1.5rem 5rem' }}>
@@ -311,7 +311,7 @@ export default function Results() {
           }}>
             <div>
               <SpeedPreview
-                src={origSpeedOutput?.url || originalSourceUrl}
+                src={resolveApiUrl(origSpeedOutput?.url) || originalSourceUrl}
                 kind={kind}
                 speed={origSpeed}
                 renderedSpeed={origSpeedOutput?.speed || 1.0}
@@ -323,7 +323,7 @@ export default function Results() {
               {origSpeedOutput?.download && (
                 <div style={{ marginTop: '0.65rem', textAlign: 'center' }}>
                   <a
-                    href={origSpeedOutput.download}
+                    href={resolveApiUrl(origSpeedOutput.download)}
                     download
                     className="brutal-btn brutal-btn-matcha"
                     style={{ padding: '0.45rem 0.95rem', fontSize: '0.84rem', textDecoration: 'none' }}

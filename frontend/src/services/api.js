@@ -1,4 +1,10 @@
-const BASE_URL = import.meta.env.VITE_API_URL || '';
+const BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
+export function resolveApiUrl(path) {
+  if (!path) return path;
+  if (/^(https?:|blob:|data:)/i.test(path)) return path;
+  return `${BASE_URL}${path.startsWith('/') ? '' : '/'}${path}`;
+}
 
 async function handleResponse(response) {
   if (!response.ok) {

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, FileText, Check, Save, Clock, Lightbulb } from 'lucide-react';
 import CopyButton from './CopyButton';
-import { api } from '../services/api';
+import { api, resolveApiUrl } from '../services/api';
 
 export default function ResultCard({ jobId, clipId, platformId, platformData, srtUrl, onUpdate }) {
   const { label, emoji, aspect, best_time, tip, content, media } = platformData;
@@ -240,7 +240,7 @@ export default function ResultCard({ jobId, clipId, platformId, platformData, sr
 
         {media && media.download && (
           <a
-            href={media.download}
+            href={resolveApiUrl(media.download)}
             download
             className="brutal-btn brutal-btn-matcha"
             style={{ padding: '0.45rem 0.85rem', fontSize: '0.85rem', textDecoration: 'none' }}
@@ -252,7 +252,7 @@ export default function ResultCard({ jobId, clipId, platformId, platformData, sr
 
         {srtUrl && (
           <a
-            href={srtUrl}
+            href={resolveApiUrl(srtUrl)}
             download={`captions_${clipId}.srt`}
             className="brutal-btn brutal-btn-secondary"
             style={{ padding: '0.45rem 0.85rem', fontSize: '0.85rem', textDecoration: 'none' }}

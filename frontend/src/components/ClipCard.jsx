@@ -4,7 +4,7 @@ import ResultCard from './ResultCard';
 import CopyButton from './CopyButton';
 import SpeedControl from './SpeedControl';
 import SpeedPreview from './SpeedPreview';
-import { api } from '../services/api';
+import { api, resolveApiUrl } from '../services/api';
 
 export default function ClipCard({
   clip,
@@ -305,8 +305,8 @@ export default function ClipCard({
             {/* Live Speed Preview Player */}
             {activeMedia && activeMedia.url && (
               <SpeedPreview
-                src={activeMedia.url}
-                poster={thumbnail || undefined}
+                src={resolveApiUrl(activeMedia.url)}
+                poster={thumbnail ? resolveApiUrl(thumbnail) : undefined}
                 kind="video"
                 speed={selectedSpeed}
                 renderedSpeed={currentRenderedSpeed}
