@@ -22,49 +22,35 @@ except ImportError:
                         os.environ[k] = v
 
 class Settings:
-    # Storage
+    # Storage configuration
     _up_env = os.getenv("UPLOAD_DIR", "uploads")
-    UPLOAD_DIR: Path = Path(_up_env).resolve() if Path(_up_env).is_absolute() else (PROJECT_ROOT / _up_env).resolve()
-
     _out_env = os.getenv("OUTPUT_DIR", "outputs")
-    OUTPUT_DIR: Path = Path(_out_env).resolve() if Path(_out_env).is_absolute() else (PROJECT_ROOT / _out_env).resolve()
+
+    UPLOAD_DIR: Path = (
+        Path(_up_env).resolve()
+        if Path(_up_env).is_absolute()
+        else (PROJECT_ROOT / _up_env).resolve()
+    )
+
+    OUTPUT_DIR: Path = (
+        Path(_out_env).resolve()
+        if Path(_out_env).is_absolute()
+        else (PROJECT_ROOT / _out_env).resolve()
+    )
 
     MAX_UPLOAD_MB: int = int(os.getenv("MAX_UPLOAD_MB", "1024"))
     MAX_CONCURRENT_JOBS: int = int(os.getenv("MAX_CONCURRENT_JOBS", "2"))
-
-    # Binaries
-    FFMPEG_BIN: str = os.getenv("FFMPEG_BIN", "ffmpeg")
-    FFPROBE_BIN: str = os.getenv("FFPROBE_BIN", "ffprobe")
-
-    # Speech to text
-    WHISPER_MODEL: str = os.getenv("WHISPER_MODEL", "base")
-    WHISPER_DEVICE: str = os.getenv("WHISPER_DEVICE", "cpu")
-    WHISPER_COMPUTE: str = os.getenv("WHISPER_COMPUTE", "int8")
-
-    # LLM API keys & models
-    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
-    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash").strip()
-
-    OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "").strip()
-    OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip()
-
-    ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "").strip()
-    ANTHROPIC_MODEL: str = os.getenv("ANTHROPIC_MODEL", "claude-3-5-sonnet-20241022").strip()
-
-    # CORS
-    CORS_ORIGINS: List[str] = [
-        origin.strip()
-        for origin in os.getenv(
-            "CORS_ORIGINS",
-            "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000,*",
-        ).split(",")
-        if origin.strip()
-    ]
 
     def __init__(self):
         self.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
         self.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
+        print("UPLOAD DIRECTORY:", self.UPLOAD_DIR)
+        print("OUTPUT DIRECTORY:", self.OUTPUT_DIR)
+        print("UPLOAD DIRECTORY EXISTS:", self.UPLOAD_DIR.exists())
+        print("OUTPUT DIRECTORY EXISTS:", self.OUTPUT_DIR.exists())
+
+ 
     @property
     def active_llm_provider(self) -> Literal["gemini", "openai", "anthropic", "mock"]:
         explicit = os.getenv("LLM_PROVIDER", "").strip().lower()
