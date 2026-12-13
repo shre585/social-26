@@ -5,7 +5,6 @@ import HeroArt from '../components/HeroArt';
 import UploadBox from '../components/UploadBox';
 import FilePreview from '../components/FilePreview';
 import PlatformSelector from '../components/PlatformSelector';
-import AIStatus from '../components/AIStatus';
 import { SPEED_PRESETS } from '../components/SpeedControl';
 import { api } from '../services/api';
 
@@ -143,9 +142,6 @@ export default function Home() {
           <HeroArt />
         </div>
       </section>
-
-      {/* AI Provider Status Banner */}
-      <AIStatus compact />
 
       {/* Marquee Banner */}
       <div className="marquee-container" aria-hidden="true">
