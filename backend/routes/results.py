@@ -7,6 +7,7 @@ from typing import List, Dict, Any
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse
 from backend.config import settings
+from backend.database import fetch_all_jobs_summary, get_db_stats, remove_job, upsert_job
 from backend.models.schemas import (
     JobRecord,
     PlatformsResponse,
@@ -30,9 +31,12 @@ router = APIRouter(prefix="/api", tags=["results"])
 
 @router.get("/health")
 async def health_check():
-    """Health endpoint returning service status, whisper config, and LLM provider."""
+    """Health endpoint returning service status, database engine, whisper config, and LLM provider."""
+    db_stats = get_db_stats()
     return {
         "status": "ok",
+        "database": db_stats["engine"],
+        "db_jobs_count": db_stats["jobs_count"],
         "llm_provider": settings.active_llm_provider,
         "ai_enabled": settings.is_ai_enabled,
         "whisper_model": settings.WHISPER_MODEL,
@@ -68,31 +72,26 @@ async def get_platforms():
 
 @router.get("/jobs")
 async def list_jobs():
-    """List all created jobs with metadata, sorted by creation date."""
-    jobs = []
+    """List all created jobs from SQLite (auto-importing any legacy job.json records)."""
+    db_jobs = fetch_all_jobs_summary()
+    known_ids = {j["job_id"] for j in db_jobs}
+
     if settings.UPLOAD_DIR.exists():
+        imported_any = False
         for job_dir in settings.UPLOAD_DIR.iterdir():
-            if job_dir.is_dir() and (job_dir / "job.json").exists():
+            if job_dir.is_dir() and job_dir.name not in known_ids and (job_dir / "job.json").exists():
                 try:
                     job = load_job(job_dir.name)
                     if job:
-                        jobs.append({
-                            "job_id": job.get("job_id"),
-                            "filename": job.get("filename"),
-                            "kind": job.get("kind"),
-                            "status": job.get("status"),
-                            "stage": job.get("stage"),
-                            "progress": job.get("progress"),
-                            "message": job.get("message"),
-                            "created_at": job.get("created_at"),
-                            "updated_at": job.get("updated_at"),
-                            "clip_count": len(job.get("clips", []))
-                        })
+                        upsert_job(job_dir.name, job)
+                        imported_any = True
                 except Exception:
                     continue
+        if imported_any:
+            db_jobs = fetch_all_jobs_summary()
 
-    jobs.sort(key=lambda j: j.get("created_at", ""), reverse=True)
-    return {"jobs": jobs}
+    return {"jobs": db_jobs}
+
 
 @router.get("/results/{job_id}", response_model=JobRecord)
 async def get_job_results(job_id: str):
@@ -105,7 +104,7 @@ async def get_job_results(job_id: str):
 
 @router.delete("/results/{job_id}")
 async def delete_job(job_id: str):
-    """Delete all files and metadata associated with a job."""
+    """Delete all files, database records, and metadata associated with a job."""
     job_id = validate_job_id_str(job_id)
     upload_dir = settings.UPLOAD_DIR / job_id
     output_dir = settings.OUTPUT_DIR / job_id
@@ -114,6 +113,7 @@ async def delete_job(job_id: str):
         shutil.rmtree(upload_dir, ignore_errors=True)
     if output_dir.exists():
         shutil.rmtree(output_dir, ignore_errors=True)
+    remove_job(job_id)
 
     return {"message": f"Job {job_id} deleted successfully."}
 

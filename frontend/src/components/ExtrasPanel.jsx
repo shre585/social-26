@@ -18,7 +18,12 @@ import CopyButton from './CopyButton';
 export default function ExtrasPanel({ extras }) {
   if (!extras) return null;
 
-  const [activeTab, setActiveTab] = useState('quiz');
+  const [activeTab, setActiveTab] = useState(() => {
+    if (extras?.study_quiz?.length > 0) return 'quiz';
+    if (extras?.key_takeaways?.length > 0) return 'takeaways';
+    if (extras?.viral_hook_matrix?.length > 0) return 'hooks';
+    return 'blog';
+  });
   const [selectedAnswers, setSelectedAnswers] = useState({});
   const [showQuizResults, setShowQuizResults] = useState(false);
 

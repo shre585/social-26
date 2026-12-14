@@ -32,6 +32,9 @@ uploads/*
 !uploads/.gitkeep
 outputs/*
 !outputs/.gitkeep
+*.db
+*.db-shm
+*.db-wal
 
 # Node / Vite
 node_modules/

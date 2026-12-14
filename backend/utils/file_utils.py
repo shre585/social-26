@@ -17,6 +17,7 @@ except ImportError:
             self.detail = detail
 
 from backend.config import settings
+from backend.database import fetch_job, upsert_job
 
 JOB_ID_REGEX = re.compile(r"^[a-f0-9]{12}$")
 
@@ -72,15 +73,25 @@ def save_job(job_id: str, data: Dict[str, Any]) -> None:
     if tmp_file.exists():
         tmp_file.replace(job_file)
 
+    # Sync structured job & clip metadata to SQLite
+    upsert_job(job_id, data)
+
+
 def load_job(job_id: str) -> Optional[Dict[str, Any]]:
-    """Load job record from disk."""
+    """Load job record from SQLite (with disk job.json fallback & backfill)."""
+    db_job = fetch_job(job_id)
+    if db_job is not None:
+        return db_job
+
     job_dir = get_job_dir(job_id)
     job_file = job_dir / "job.json"
     if not job_file.exists():
         return None
     try:
         with open(job_file, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+        upsert_job(job_id, data)
+        return data
     except Exception:
         return None
 
