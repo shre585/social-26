@@ -21,6 +21,7 @@ ENV OUTPUT_DIR=/data/outputs
 ENV HF_HOME=/data/cache/huggingface
 RUN mkdir -p /data/uploads /data/outputs /data/cache/huggingface
 
+ENV PORT=8000
 EXPOSE 8000
 
-CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

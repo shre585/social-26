@@ -56,13 +56,29 @@ def get_int_env(name: str, default: int) -> int:
 def get_path_env(name: str, default: str) -> Path:
     """Resolve storage paths safely."""
 
-    value = os.getenv(name, default).strip()
+    value = (os.getenv(name) or default).strip() or default
     path = Path(value).expanduser()
 
     if not path.is_absolute():
         path = PROJECT_ROOT / path
 
     return path.resolve()
+
+
+def get_cors_origins() -> List[str]:
+    """Parse and normalize allowed CORS origins from environment."""
+
+    raw = (
+        os.getenv("CORS_ORIGINS")
+        or "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000,https://social-26-frontend.onrender.com"
+    )
+    origins: List[str] = []
+    for item in raw.split(","):
+        cleaned = item.strip()
+        if not cleaned:
+            continue
+        origins.append(cleaned if cleaned == "*" else cleaned.rstrip("/"))
+    return origins or ["*"]
 
 
 # =====================================================
@@ -143,30 +159,24 @@ class Settings:
     # CORS CONFIGURATION
     # -------------------------------------------------
 
-    CORS_ORIGINS: List[str] = [
-        origin.strip()
-        for origin in os.getenv(
-            "CORS_ORIGINS",
-            "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000"
-        ).split(",")
-        if origin.strip()
-    ]
+    CORS_ORIGINS: List[str] = get_cors_origins()
 
     # -------------------------------------------------
     # CREATE STORAGE DIRECTORIES
     # -------------------------------------------------
 
     def __init__(self):
+        try:
+            self.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            self.UPLOAD_DIR = (PROJECT_ROOT / "uploads").resolve()
+            self.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-        self.UPLOAD_DIR.mkdir(
-            parents=True,
-            exist_ok=True
-        )
-
-        self.OUTPUT_DIR.mkdir(
-            parents=True,
-            exist_ok=True
-        )
+        try:
+            self.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            self.OUTPUT_DIR = (PROJECT_ROOT / "outputs").resolve()
+            self.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
         print("========== STORAGE CONFIGURATION ==========")
 

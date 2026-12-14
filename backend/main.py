@@ -19,13 +19,16 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# CORS Middleware
+# CORS Middleware (supports explicit origins, wildcard, and Render *.onrender.com subdomains)
+_allow_all_origins = "*" in settings.CORS_ORIGINS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
-    allow_credentials=True,
+    allow_origins=["*"] if _allow_all_origins else settings.CORS_ORIGINS,
+    allow_origin_regex=None if _allow_all_origins else r"^https://.*\.onrender\.com$",
+    allow_credentials=not _allow_all_origins,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition", "Content-Range", "Accept-Ranges"],
 )
 
 # Static files mount for generated video/audio/subtitles (supports HTTP 206 Range seeking)
