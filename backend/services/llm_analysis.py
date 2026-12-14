@@ -56,8 +56,8 @@ async def query_llm(
             prompt=prompt,
             system_prompt=system_prompt,
             schema_model=schema_model,
-            timeout=60.0,
-            max_retries=3,
+            timeout=25.0,
+            max_retries=2,
         )
         return result, provider.name
     except ProviderError as pe:
@@ -528,8 +528,8 @@ Return ONLY a JSON object with this exact schema:
                 prompt=prompt,
                 system_prompt=SYSTEM_PROMPT,
                 schema_model=AITopicAnalysisResponse,
-                timeout=60.0,
-                max_retries=3,
+                timeout=25.0,
+                max_retries=2,
             )
             if resp_data.get("summary"):
                 chunk_summaries.append(resp_data["summary"])

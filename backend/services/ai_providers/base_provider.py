@@ -273,7 +273,19 @@ class BaseAIProvider(ABC):
                 raise last_error
 
             if attempt < max_retries - 1:
-                delay = (1.5 * (2 ** attempt)) + random.uniform(0.0, 0.5)
+                if (
+                    self.name == "gemini"
+                    and last_error is not None
+                    and last_error.error_type in {"timeout", "server_error", "rate_limit"}
+                    and model != "gemini-3.5-flash-lite"
+                ):
+                    logger.warning(
+                        "Gemini model '%s' hit %s; switching retry to fast 'gemini-3.5-flash-lite'.",
+                        model,
+                        last_error.error_type,
+                    )
+                    model = "gemini-3.5-flash-lite"
+                delay = (1.0 * (2 ** attempt)) + random.uniform(0.0, 0.3)
                 logger.warning(
                     "%s attempt %d/%d failed (%s). Retrying in %.2fs...",
                     self.name,

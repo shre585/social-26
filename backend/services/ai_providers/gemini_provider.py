@@ -56,12 +56,11 @@ class GeminiProvider(BaseAIProvider):
 
     def _pick_fallback_model(self, available: List[str]) -> str:
         preferred = [
-            "gemini-3.5-flash",
             "gemini-3.5-flash-lite",
+            "gemini-3.5-flash",
             "gemini-3.6-flash",
-            "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
             "gemini-flash-latest",
+            "gemini-flash-lite-latest",
         ]
         for candidate in preferred:
             if candidate in available:
