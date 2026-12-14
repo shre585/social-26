@@ -109,6 +109,8 @@ class Settings:
 
     FFPROBE_BIN: str = os.getenv("FFPROBE_BIN", "ffprobe")
 
+    FFMPEG_THREADS: int = get_int_env("FFMPEG_THREADS", 2)
+
     # -------------------------------------------------
     # SPEECH TO TEXT CONFIGURATION
     # -------------------------------------------------
@@ -118,6 +120,10 @@ class Settings:
     WHISPER_DEVICE: str = os.getenv("WHISPER_DEVICE", "cpu")
 
     WHISPER_COMPUTE: str = os.getenv("WHISPER_COMPUTE", "int8")
+
+    WHISPER_THREADS: int = get_int_env("WHISPER_THREADS", 2)
+
+    WHISPER_VAD: bool = os.getenv("WHISPER_VAD", "true").strip().lower() in {"1", "true", "yes", "on"}
 
     # -------------------------------------------------
     # GEMINI AI CONFIGURATION

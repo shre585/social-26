@@ -1,3 +1,4 @@
+import gc
 import json
 import logging
 import subprocess
@@ -111,6 +112,7 @@ def extract_audio(input_file: Path, output_wav: Path) -> bool:
     cmd = [
         settings.FFMPEG_BIN,
         "-y",
+        "-threads", str(settings.FFMPEG_THREADS),
         "-i", str(input_file),
         "-vn",
         "-ac", "1",
@@ -138,7 +140,7 @@ def _load_audio_16k_mono(audio_path: Path) -> np.ndarray:
     cmd = [
         settings.FFMPEG_BIN,
         "-nostdin",
-        "-threads", "0",
+        "-threads", str(settings.FFMPEG_THREADS),
         "-i", str(audio_path),
         "-vn",
         "-ac", "1",
@@ -189,8 +191,10 @@ def transcribe_audio_detailed(wav_path: Path) -> Tuple[List[Dict[str, Any]], str
             settings.WHISPER_MODEL,
             device=settings.WHISPER_DEVICE,
             compute_type=settings.WHISPER_COMPUTE,
+            cpu_threads=settings.WHISPER_THREADS,
+            num_workers=1,
         )
-        segments, info = model.transcribe(audio_array, vad_filter=True)
+        segments, info = model.transcribe(audio_array, vad_filter=settings.WHISPER_VAD)
         detected_lang = info.language or "en"
         for seg in segments:
             text = (seg.text or "").strip()
@@ -200,6 +204,11 @@ def transcribe_audio_detailed(wav_path: Path) -> Tuple[List[Dict[str, Any]], str
                     "end": round(float(seg.end), 2),
                     "text": text,
                 })
+
+        # Release Whisper model & audio buffer immediately so FFmpeg has full RAM headroom
+        del model
+        del audio_array
+        gc.collect()
 
         if not segments_result:
             return [], detected_lang, {

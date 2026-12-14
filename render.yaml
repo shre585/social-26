@@ -22,6 +22,14 @@ services:
         value: cpu
       - key: WHISPER_COMPUTE
         value: int8
+      - key: WHISPER_THREADS
+        value: 1
+      - key: WHISPER_VAD
+        value: false
+      - key: FFMPEG_THREADS
+        value: 2
+      - key: MAX_CONCURRENT_JOBS
+        value: 1
       - key: CORS_ORIGINS
         value: "https://social-26-frontend.onrender.com"
 

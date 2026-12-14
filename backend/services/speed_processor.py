@@ -145,9 +145,11 @@ def _build_reframe_video_filter(
         vf = f"{speed_expr},scale={target_w}:{target_h}:force_original_aspect_ratio=increase,crop={target_w}:{target_h}"
         return vf, False
 
+    bw = max(160, (target_w // 4) - ((target_w // 4) % 2))
+    bh = max(160, (target_h // 4) - ((target_h // 4) % 2))
     filter_complex = (
         f"[0:v]{speed_expr},split=2[bg_in][fg_in];"
-        f"[bg_in]scale={target_w}:{target_h}:force_original_aspect_ratio=increase,crop={target_w}:{target_h},boxblur=20:5[bg];"
+        f"[bg_in]scale={bw}:{bh}:force_original_aspect_ratio=increase,crop={bw}:{bh},boxblur=6:2,scale={target_w}:{target_h}:flags=bilinear[bg];"
         f"[fg_in]scale={target_w}:-2:force_original_aspect_ratio=decrease[fg];"
         f"[bg][fg]overlay=(W-w)/2:(H-h)/2[outv]"
     )
@@ -241,7 +243,7 @@ def apply_speed_to_media(
                 "error": None,
             }
 
-    cmd: List[str] = [settings.FFMPEG_BIN, "-y"]
+    cmd: List[str] = [settings.FFMPEG_BIN, "-y", "-threads", str(settings.FFMPEG_THREADS)]
     if not is_full_range or is_trimmed:
         cmd.extend(["-ss", f"{clip_start:.3f}", "-t", f"{source_read_dur:.3f}"])
     cmd.extend(["-i", str(input_path)])
@@ -298,10 +300,11 @@ def apply_speed_to_media(
                 if atempo_chain:
                     cmd.extend(["-af", audio_filter])
 
+        preset = "ultrafast" if settings.FFMPEG_THREADS <= 2 else "veryfast"
         cmd.extend([
             "-c:v", "libx264",
-            "-preset", "veryfast",
-            "-crf", "20",
+            "-preset", preset,
+            "-crf", "22",
             "-pix_fmt", "yuv420p",
         ])
         if has_audio:

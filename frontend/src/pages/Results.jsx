@@ -44,11 +44,13 @@ export default function Results() {
   useEffect(() => {
     let intervalId = null;
     let isMounted = true;
+    let consecutiveErrors = 0;
 
     async function checkStatus() {
       try {
         const s = await api.getStatus(jobId);
         if (!isMounted) return;
+        consecutiveErrors = 0;
         setStatusData(s);
 
         if (s.status === 'completed') {
@@ -67,8 +69,17 @@ export default function Results() {
           setLoading(false);
         }
       } catch (err) {
-        if (isMounted) {
-          setError(err.message);
+        if (!isMounted) return;
+        const msg = (err?.message || '').toLowerCase();
+        if (msg.includes('not found')) {
+          setError('Job not found or expired (free cloud instances reset temporary files on restart). Please upload again.');
+          setLoading(false);
+          clearInterval(intervalId);
+          return;
+        }
+        consecutiveErrors += 1;
+        if (consecutiveErrors >= 6) {
+          setError(err.message || 'Unable to reach backend server.');
           setLoading(false);
           clearInterval(intervalId);
         }
@@ -76,7 +87,7 @@ export default function Results() {
     }
 
     checkStatus();
-    intervalId = setInterval(checkStatus, 1500);
+    intervalId = setInterval(checkStatus, 2500);
 
     return () => {
       isMounted = false;

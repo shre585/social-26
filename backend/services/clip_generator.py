@@ -27,6 +27,7 @@ def detect_scenes(video_path: Path) -> List[float]:
 
     cmd = [
         settings.FFMPEG_BIN,
+        "-threads", str(settings.FFMPEG_THREADS),
         "-i", str(video_path),
         "-vf", "fps=2,scale=320:-2,select='gt(scene,0.35)',showinfo",
         "-f", "null",
@@ -481,6 +482,7 @@ def render_audio_clip_and_audiogram(
     mp3_cmd = [
         settings.FFMPEG_BIN,
         "-y",
+        "-threads", str(settings.FFMPEG_THREADS),
         "-ss", f"{start:.3f}",
         "-t", f"{read_dur:.3f}",
         "-i", str(input_audio),
@@ -501,6 +503,7 @@ def render_audio_clip_and_audiogram(
     video_cmd = [
         settings.FFMPEG_BIN,
         "-y",
+        "-threads", str(settings.FFMPEG_THREADS),
         "-ss", f"{start:.3f}",
         "-t", f"{read_dur:.3f}",
         "-i", str(input_audio),
