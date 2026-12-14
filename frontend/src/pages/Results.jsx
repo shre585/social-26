@@ -78,7 +78,7 @@ export default function Results() {
           return;
         }
         consecutiveErrors += 1;
-        if (consecutiveErrors >= 6) {
+        if (consecutiveErrors >= 24) {
           setError(err.message || 'Unable to reach backend server.');
           setLoading(false);
           clearInterval(intervalId);

@@ -102,7 +102,7 @@ async def build_and_render_clips(
         if kind == "video":
             thumb_path = clip_folder / "thumbnail.jpg"
             thumb_time = min(total_duration, c["start"] + 1.5) if total_duration > 0 else c["start"]
-            if render_thumbnail(file_path, thumb_time, thumb_path):
+            if await asyncio.to_thread(render_thumbnail, file_path, thumb_time, thumb_path):
                 thumb_url = f"/files/{job_id}/{cid}/thumbnail.jpg"
 
         slides = build_carousel_slides(
@@ -132,7 +132,8 @@ async def build_and_render_clips(
             if kind == "video":
                 out_vid_name = f"clip_{pid}.mp4"
                 out_vid_path = clip_folder / out_vid_name
-                render_res = render_video_clip_with_details(
+                render_res = await asyncio.to_thread(
+                    render_video_clip_with_details,
                     input_video=file_path,
                     start=c["start"],
                     end=c["end"],
@@ -183,7 +184,8 @@ async def build_and_render_clips(
                 out_vid_name = f"audiogram_{pid}.mp4"
                 out_vid_path = clip_folder / out_vid_name
                 mp3_clip_path = clip_folder / "clip.mp3"
-                success, err = render_audio_clip_and_audiogram(
+                success, err = await asyncio.to_thread(
+                    render_audio_clip_and_audiogram,
                     input_audio=file_path,
                     start=c["start"],
                     end=c["end"],
@@ -194,7 +196,7 @@ async def build_and_render_clips(
                     preserve_pitch=preserve_pitch,
                 )
                 if success:
-                    out_meta = probe_media(out_vid_path)
+                    out_meta = await asyncio.to_thread(probe_media, out_vid_path)
                     adj_dur = round(float(out_meta.get("duration") or (c["duration"] / p_speed)), 3)
                     media_info = {
                         "url": f"/files/{job_id}/{cid}/{out_vid_name}",
@@ -333,7 +335,7 @@ async def run_pipeline(
             # STEP 1: EXTRACT / READ
             if kind in {"video", "audio"}:
                 update_job_progress(job_id, "extract", 15, "Inspecting media and extracting clean audio...")
-                video_meta = probe_media(file_path)
+                video_meta = await asyncio.to_thread(probe_media, file_path)
                 total_duration = float(video_meta.get("duration", 0.0))
                 wav_path = job_out_dir / "audio_extracted.wav"
 
@@ -341,12 +343,12 @@ async def run_pipeline(
                     speech_detected = False
                     stt_warning = "Media contains no audio track. Speech-based topic cutting was skipped."
                 else:
-                    if not extract_audio(file_path, wav_path):
+                    if not await asyncio.to_thread(extract_audio, file_path, wav_path):
                         wav_path = file_path
 
                     # STEP 2: TRANSCRIBE
                     update_job_progress(job_id, "transcribe", 30, "Transcribing speech to text with timestamps...")
-                    segments, detected_lang, stt_info = transcribe_audio_detailed(wav_path)
+                    segments, detected_lang, stt_info = await asyncio.to_thread(transcribe_audio_detailed, wav_path)
                     speech_detected = bool(stt_info.get("speech_detected", False))
                     if not speech_detected:
                         stt_warning = stt_info.get("reason") or "No speech detected in this media."
@@ -354,7 +356,7 @@ async def run_pipeline(
             elif kind == "document":
                 update_job_progress(job_id, "extract", 20, "Extracting text structure from document...")
                 ext = file_path.suffix.lower()
-                doc_text = extract_pdf_text(file_path) if ext == ".pdf" else extract_docx_text(file_path)
+                doc_text = await asyncio.to_thread(extract_pdf_text if ext == ".pdf" else extract_docx_text, file_path)
 
                 update_job_progress(job_id, "transcribe", 35, "Parsing document concepts and paragraphs...")
                 segments = document_to_segments(doc_text)
@@ -362,7 +364,7 @@ async def run_pipeline(
 
             elif kind == "text":
                 update_job_progress(job_id, "extract", 20, "Reading plaintext content...")
-                doc_text = extract_raw_text(file_path)
+                doc_text = await asyncio.to_thread(extract_raw_text, file_path)
                 update_job_progress(job_id, "transcribe", 35, "Parsing text key sections...")
                 segments = text_to_segments(doc_text)
                 total_duration = segments[-1]["end"] if segments else 60.0
@@ -417,7 +419,7 @@ async def run_pipeline(
             # STEP 4: DETECT SCENES (Video only)
             if kind == "video":
                 update_job_progress(job_id, "scenes", 60, "Detecting visual scene boundaries with FFmpeg...")
-                scenes = detect_scenes(file_path)
+                scenes = await asyncio.to_thread(detect_scenes, file_path)
 
             # STEP 5 & 6: VALIDATE, SCORE, AND RENDER CLIPS
             update_job_progress(job_id, "clips", 70, "Validating sentence boundaries & scoring topic clips...")

@@ -1,3 +1,4 @@
+import asyncio
 import datetime
 from pathlib import Path
 from typing import Any, Dict, List
@@ -118,7 +119,8 @@ async def apply_speed(req: SpeedApplyRequest):
         if not out_path:
             raise HTTPException(status_code=400, detail="Invalid output file path.")
 
-        res = apply_speed_to_media(
+        res = await asyncio.to_thread(
+            apply_speed_to_media,
             input_path=src_path,
             output_path=out_path,
             speed=spd,
@@ -207,7 +209,8 @@ async def apply_speed(req: SpeedApplyRequest):
                 if not out_vid_path:
                     raise HTTPException(status_code=400, detail="Invalid output file path.")
 
-                res = apply_speed_to_media(
+                res = await asyncio.to_thread(
+                    apply_speed_to_media,
                     input_path=src_path,
                     output_path=out_vid_path,
                     speed=spd,
@@ -245,7 +248,8 @@ async def apply_speed(req: SpeedApplyRequest):
                 mp3_path = safe_join(clip_folder, "clip.mp3")
                 if not out_vid_path or not mp3_path:
                     raise HTTPException(status_code=400, detail="Invalid output file path.")
-                ok, err = render_audio_clip_and_audiogram(
+                ok, err = await asyncio.to_thread(
+                    render_audio_clip_and_audiogram,
                     input_audio=src_path,
                     start=c_start,
                     end=c_end,
@@ -260,7 +264,7 @@ async def apply_speed(req: SpeedApplyRequest):
                     save_job(job_id, job)
                     raise HTTPException(status_code=500, detail=err or "Audio speed render failed.")
 
-                out_meta = probe_media(out_vid_path)
+                out_meta = await asyncio.to_thread(probe_media, out_vid_path)
                 adj_dur = round(float(out_meta.get("duration") or (orig_clip_dur / spd)), 3)
                 platforms_map[pid]["media"] = {
                     "url": f"/files/{job_id}/{cid}/{out_vid_name}?v={int(datetime.datetime.now().timestamp())}",

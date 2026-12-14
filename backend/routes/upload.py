@@ -1,3 +1,4 @@
+import asyncio
 import datetime
 import os
 import shutil
@@ -55,7 +56,7 @@ async def upload_file(file: UploadFile = File(...)):
 
     size_mb = round(total_bytes / (1024 * 1024), 2)
     now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    media_meta = probe_media(target_path) if kind in {"video", "audio"} else {}
+    media_meta = (await asyncio.to_thread(probe_media, target_path)) if kind in {"video", "audio"} else {}
 
     job_data = {
         "job_id": job_id,
@@ -136,16 +137,19 @@ async def upload_from_url(req: UploadUrlRequest):
         "max_filesize": settings.MAX_UPLOAD_MB * 1024 * 1024
     }
 
-    try:
+    def _download_yt() -> Path:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=True)
             downloaded_filename = ydl.prepare_filename(info)
-            target_path = Path(downloaded_filename)
-            # In case extension changed during post-processing
-            if not target_path.exists():
+            p = Path(downloaded_filename)
+            if not p.exists():
                 matching = list(job_dir.glob("*.*"))
                 if matching:
-                    target_path = matching[0]
+                    p = matching[0]
+            return p
+
+    try:
+        target_path = await asyncio.to_thread(_download_yt)
 
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Failed to download video from URL: {str(e)}")
@@ -156,7 +160,7 @@ async def upload_from_url(req: UploadUrlRequest):
     size_mb = round(target_path.stat().st_size / (1024 * 1024), 2)
     kind = get_kind_from_filename(target_path.name)
     now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    media_meta = probe_media(target_path) if kind in {"video", "audio"} else {}
+    media_meta = (await asyncio.to_thread(probe_media, target_path)) if kind in {"video", "audio"} else {}
 
     job_data = {
         "job_id": job_id,
