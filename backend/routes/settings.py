@@ -71,7 +71,12 @@ async def get_settings():
 
 @router.post("/keys")
 async def save_api_key(req: KeyUpdateRequest):
-    """Validate and persist an AI API key."""
+    """Validate and persist an AI API key (disabled in production without explicit opt-in)."""
+    if settings.ENVIRONMENT == "production" and not settings.ALLOW_RUNTIME_KEY_MUTATION:
+        raise HTTPException(
+            status_code=403,
+            detail="Runtime API key mutation is disabled in production. Configure API keys via Render Environment Variables."
+        )
     provider = req.provider.strip().lower()
     raw_key = req.api_key.strip()
 
@@ -134,7 +139,12 @@ async def save_api_key(req: KeyUpdateRequest):
 
 @router.delete("/keys/{provider}")
 async def remove_api_key(provider: str):
-    """Remove a configured API key."""
+    """Remove a configured API key (disabled in production without explicit opt-in)."""
+    if settings.ENVIRONMENT == "production" and not settings.ALLOW_RUNTIME_KEY_MUTATION:
+        raise HTTPException(
+            status_code=403,
+            detail="Runtime API key mutation is disabled in production. Manage API keys via Render Environment Variables."
+        )
     provider = provider.strip().lower()
     if provider == "gemini":
         settings.GEMINI_API_KEY = ""

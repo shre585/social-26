@@ -1,6 +1,7 @@
 import logging
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from backend.config import settings
 from backend.routes import upload, process, results, speed
@@ -19,17 +20,34 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# CORS Middleware (supports explicit origins, wildcard, and Render *.onrender.com subdomains)
-_allow_all_origins = "*" in settings.CORS_ORIGINS
+# CORS Middleware (explicit configured origins only; never wildcard in production)
+_allow_all_origins = "*" in settings.CORS_ORIGINS and settings.ENVIRONMENT != "production"
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"] if _allow_all_origins else settings.CORS_ORIGINS,
-    allow_origin_regex=None if _allow_all_origins else r"^https://.*\.onrender\.com$",
     allow_credentials=not _allow_all_origins,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "Range", "If-Range"],
     expose_headers=["Content-Disposition", "Content-Range", "Accept-Ranges"],
 )
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    """Ensure unhandled 500 errors return sanitized JSON with CORS headers for allowed origins."""
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    headers = {}
+    origin = (request.headers.get("origin") or "").rstrip("/")
+    if origin and (_allow_all_origins or origin in settings.CORS_ORIGINS):
+        headers["Access-Control-Allow-Origin"] = "*" if _allow_all_origins else origin
+        headers["Vary"] = "Origin"
+        if not _allow_all_origins:
+            headers["Access-Control-Allow-Credentials"] = "true"
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error. Please retry or check server logs."},
+        headers=headers,
+    )
 
 # Static files mount for generated video/audio/subtitles (supports HTTP 206 Range seeking)
 settings.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

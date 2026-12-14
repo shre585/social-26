@@ -67,18 +67,29 @@ def get_path_env(name: str, default: str) -> Path:
 
 def get_cors_origins() -> List[str]:
     """Parse and normalize allowed CORS origins from environment."""
+    env_mode = (os.getenv("ENVIRONMENT") or "development").strip().lower()
+    if env_mode == "production":
+        default_origins = "https://social-26-frontend-0c6c.onrender.com,https://social-26-frontend.onrender.com"
+    else:
+        default_origins = (
+            "http://localhost:5173,http://127.0.0.1:5173,"
+            "http://localhost:3000,http://127.0.0.1:3000,"
+            "https://social-26-frontend-0c6c.onrender.com,https://social-26-frontend.onrender.com"
+        )
 
-    raw = (
-        os.getenv("CORS_ORIGINS")
-        or "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000,https://social-26-frontend.onrender.com"
-    )
+    raw = os.getenv("CORS_ORIGINS") or default_origins
     origins: List[str] = []
     for item in raw.split(","):
         cleaned = item.strip()
         if not cleaned:
             continue
+        if cleaned == "*" and env_mode == "production":
+            continue
         origins.append(cleaned if cleaned == "*" else cleaned.rstrip("/"))
-    return origins or ["*"]
+    return origins or [
+        "https://social-26-frontend-0c6c.onrender.com",
+        "https://social-26-frontend.onrender.com",
+    ]
 
 
 # =====================================================
@@ -86,6 +97,11 @@ def get_cors_origins() -> List[str]:
 # =====================================================
 
 class Settings:
+
+    ENVIRONMENT: str = (os.getenv("ENVIRONMENT") or "development").strip().lower()
+    ALLOW_RUNTIME_KEY_MUTATION: bool = (
+        os.getenv("ALLOW_RUNTIME_KEY_MUTATION", "false").strip().lower() in {"1", "true", "yes", "on"}
+    )
 
     # -------------------------------------------------
     # STORAGE

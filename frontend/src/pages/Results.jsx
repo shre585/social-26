@@ -192,9 +192,9 @@ export default function Results() {
   if (error) {
     return (
       <div style={{ maxWidth: '800px', margin: '3rem auto', padding: '0 1.5rem' }}>
-        <div className="brutal-card" style={{ padding: '2rem', background: 'var(--color-blush)' }}>
+        <div className="brutal-card" style={{ padding: '2rem', background: 'var(--color-blush)', color: '#1D110B' }}>
           <h2 style={{ fontSize: '1.5rem', marginBottom: '0.5rem', color: '#B8473F' }}>Unable to load results</h2>
-          <p style={{ marginBottom: '1.5rem' }}>{error}</p>
+          <p style={{ marginBottom: '1.5rem', color: '#1D110B', fontWeight: 600 }}>{error}</p>
           <Link to="/" className="brutal-btn">Return to Upload</Link>
         </div>
       </div>

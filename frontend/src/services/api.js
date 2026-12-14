@@ -46,13 +46,21 @@ export const api = {
     }
   },
 
-  uploadFile(file, onProgress) {
+  async uploadFile(file, onProgress) {
+    // Wake sleeping backend before opening a large multipart upload stream
+    try {
+      await fetch(`${BASE_URL}/api/health`, { method: 'GET' });
+    } catch (e) {
+      // Proceed to XHR which handles connection diagnostics
+    }
+
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       const formData = new FormData();
       formData.append('file', file);
 
       xhr.open('POST', `${BASE_URL}/api/upload`);
+      xhr.timeout = 180000;
 
       if (xhr.upload && onProgress) {
         xhr.upload.onprogress = (event) => {
@@ -80,8 +88,12 @@ export const api = {
         }
       };
 
+      xhr.ontimeout = () => {
+        reject(new Error('Upload timed out. Please try a smaller file or check your connection.'));
+      };
+
       xhr.onerror = () => {
-        reject(new Error("Can't reach the server. Is the backend running?"));
+        reject(new Error("Upload connection was reset or the server is unreachable. Please ensure the file is under 100 MB on free hosting and retry."));
       };
 
       xhr.send(formData);
